@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>我们的火花</title>
+<meta name="description" content="一个不用后端、靠日期自动计算天数的情侣续火花页面。">
+<script>
+/* ============================================================
+   CONFIG 配置区 —— 只改这里就可以变成你们自己的火花页面
+   ============================================================ */
+const CONFIG = {
+  // 火花起始日期：这一天算第 1 天，格式 YYYY-MM-DD（示例占位，请改成你们的日期）
+  startDate: "2026-01-01",
+
+  // 左右两团火下方的城市名（示例占位）
+  leftCity: "城市 A",
+  rightCity: "城市 B",
+
+  // 见面日期：填 "YYYY-MM-DD" 会显示倒计时；不需要就填 null，整块自动隐藏
+  meetDate: "2026-02-14",
+
+  // 里程碑天数
+  milestones: [7, 30, 100, 365],
+
+  // 每日情话：按日期轮换，同一天所有人打开看到同一句，可自由增删
+  dailyMessages: [
+    "今天也想你，明天继续。",
+    "火花没断，想念也没断。",
+    "隔着屏幕，也要好好说晚安。",
+    "你那边的天气，我都想知道。",
+    "慢慢来，我们有的是时间。",
+    "今天的快乐，分你一半。",
+    "想把普通的日子，过成纪念日。",
+    "你一笑，我这边就晴天。",
+    "距离是地图的事，想念是我的事。",
+    "好好吃饭，好好睡觉，好好想我。",
+    "第无数次心动，依然是你。",
+    "等见面那天，要把欠的抱抱都补上。",
+    "你是我平淡生活里，最亮的那团火。",
+    "晚安，明天见——火花里见。"
+  ]
+};
+</script>
+<style>
+  :root{
+    --blue:#5b8def;
+    --blue-dark:#3a63b8;
+    --pink:#f78fb3;
+    --pink-dark:#e05c8a;
+    --ink:#3b3f4a;
+    --muted:#8a90a3;
+    --card:rgba(255,255,255,.82);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    color:var(--ink);
+    min-height:100vh;
+    background:linear-gradient(160deg,#dbe9ff 0%,#f3e8ff 45%,#ffe3ee 100%);
+    display:flex;justify-content:center;
+    padding:24px 16px 40px;
+  }
+  main{width:100%;max-width:520px}
+  .card{
+    background:var(--card);
+    border-radius:28px;
+    padding:28px 22px 24px;
+    box-shadow:0 18px 45px rgba(120,110,180,.18);
+    backdrop-filter:blur(8px);
+    text-align:center;
+  }
+  h1{font-size:26px;letter-spacing:.06em}
+  .subtitle{color:var(--muted);font-size:13px;margin-top:6px}
+
+  /* ---------- 火苗 ---------- */
+  .flame-wrap{position:relative;margin:6px auto 0;max-width:380px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .flame-wrap svg{width:100%;height:auto;display:block;overflow:visible}
+  .lean-left{transform-origin:130px 265px;animation:leanL 3.2s ease-in-out infinite alternate}
+  .lean-right{transform-origin:230px 265px;animation:leanR 3.2s ease-in-out infinite alternate}
+  @keyframes leanL{from{transform:rotate(-1.2deg)}to{transform:rotate(2.2deg)}}
+  @keyframes leanR{from{transform:rotate(1.2deg)}to{transform:rotate(-2.2deg)}}
+  .heart-top{transform-origin:180px 52px;animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+  .cities{display:flex;justify-content:space-between;max-width:330px;margin:-6px auto 0;font-size:14px;font-weight:600}
+  .cities .l{color:var(--blue-dark)}
+  .cities .r{color:var(--pink-dark)}
+  .burst-heart{
+    position:absolute;left:50%;top:42%;pointer-events:none;
+    font-size:20px;color:var(--pink-dark);
+    animation:burst 1.1s ease-out forwards;
+  }
+  @keyframes burst{
+    0%{transform:translate(-50%,-50%) scale(.5);opacity:1}
+    100%{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.25) rotate(var(--rot));opacity:0}
+  }
+
+  /* ---------- 天数与情话 ---------- */
+  .days{margin-top:14px;font-size:17px}
+  .days strong{
+    font-size:64px;line-height:1.05;font-weight:800;
+    background:linear-gradient(90deg,var(--blue),var(--pink));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .daily{margin:10px auto 0;max-width:400px;font-size:15px;line-height:1.7;color:#5a5f73}
+  .daily::before{content:"「";color:var(--pink)}
+  .daily::after{content:"」";color:var(--blue)}
+  .renew{
+    margin-top:18px;border:none;cursor:pointer;
+    font-size:16px;font-weight:700;color:#fff;
+    padding:13px 34px;border-radius:999px;
+    background:linear-gradient(90deg,var(--blue),var(--pink));
+    box-shadow:0 10px 24px rgba(240,120,170,.35);
+    transition:transform .15s ease,opacity .15s ease;
+  }
+  .renew:active{transform:scale(.96)}
+  .renew:disabled{opacity:.75;cursor:default;box-shadow:none}
+
+  /* ---------- 通用小节 ---------- */
+  section{margin-top:26px;text-align:left}
+  section h2{font-size:15px;letter-spacing:.08em;margin-bottom:12px}
+  .countdown{
+    text-align:center;font-size:15px;line-height:1.7;
+    background:linear-gradient(90deg,rgba(91,141,239,.12),rgba(247,143,179,.14));
+    border-radius:18px;padding:14px 16px;
+  }
+  .countdown strong{font-size:24px;color:var(--pink-dark)}
+  [hidden]{display:none !important}
+
+  /* ---------- 里程碑 ---------- */
+  .milestones{display:flex;gap:10px;flex-wrap:wrap}
+  .milestone{
+    flex:1;min-width:64px;text-align:center;
+    border:1.5px solid #e4e6f0;border-radius:16px;padding:10px 4px;
+    color:var(--muted);font-size:13px;background:rgba(255,255,255,.55);
+  }
+  .milestone .num{display:block;font-size:19px;font-weight:800}
+  .milestone.lit{
+    color:#fff;border-color:transparent;
+    background:linear-gradient(135deg,var(--blue),var(--pink));
+    box-shadow:0 8px 18px rgba(150,130,220,.30);
+  }
+  .progress{height:10px;border-radius:999px;background:#eceef6;margin-top:14px;overflow:hidden}
+  .progress > div{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--blue),var(--pink));transition:width .6s ease}
+  .progress-text{font-size:13px;color:var(--muted);margin-top:8px;text-align:center}
+
+  /* ---------- 日历 ---------- */
+  .cal-head{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;font-size:12px;color:var(--muted);text-align:center;margin-bottom:6px}
+  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .cal .cell{
+    aspect-ratio:1;display:flex;align-items:center;justify-content:center;
+    font-size:13px;border-radius:12px;color:#b9beca;background:rgba(255,255,255,.45);
+  }
+  .cal .cell.empty{background:transparent}
+  .cal .cell.lit{color:#fff;font-weight:700;background:linear-gradient(135deg,var(--blue),var(--pink))}
+  .cal .cell.today{outline:2.5px solid var(--pink-dark);outline-offset:-2.5px}
+
+  footer{margin-top:22px;text-align:center;font-size:12px;color:var(--muted);line-height:1.8}
+
+  @media (prefers-reduced-motion: reduce){
+    .lean-left,.lean-right,.heart-top,.burst-heart{animation:none}
+    .progress > div{transition:none}
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1>我们的火花</h1>
+    <p class="subtitle" id="subtitle"></p>
+
+    <div class="flame-wrap" id="flameWrap" role="button" tabindex="0" aria-label="点一点火苗，蹦出爱心">
+      <svg viewBox="0 0 360 300" role="img" aria-label="左边蓝色小狗火苗和右边粉色兔子火苗靠在一起，牵手托着一颗爱心">
+        <defs>
+          <linearGradient id="gradBlue" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0" stop-color="#3a63b8"/><stop offset="1" stop-color="#8db4ff"/>
+          </linearGradient>
+          <linearGradient id="gradPink" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0" stop-color="#e05c8a"/><stop offset="1" stop-color="#ffb3cd"/>
+          </linearGradient>
+        </defs>
+
+        <!-- 头顶爱心 -->
+        <path class="heart-top" fill="#f2668b" d="M180 66 C168 52 152 60 152 73 C152 86 166 94 180 104 C194 94 208 86 208 73 C208 60 192 52 180 66 Z" transform="translate(0,-34) scale(.92) translate(16,4)"/>
+
+        <!-- 左：蓝色小狗火苗 -->
+        <g class="lean-left">
+          <ellipse cx="76" cy="170" rx="17" ry="42" fill="#2f4f94" transform="rotate(14 76 170)"/>
+          <path fill="url(#gradBlue)" d="M130 62 C142 104 178 132 178 192 C178 238 156 268 130 268 C104 268 82 238 82 192 C82 158 100 140 106 116 C112 140 122 146 124 128 C126 104 124 84 130 62 Z"/>
+          <ellipse cx="184" cy="170" rx="15" ry="38" fill="#2f4f94" transform="rotate(-16 184 170)"/>
+          <ellipse cx="112" cy="168" rx="17" ry="14" fill="#2f4f94" opacity=".45"/>
+          <circle cx="112" cy="170" r="6.5" fill="#26324a"/><circle cx="114.5" cy="167.5" r="2.2" fill="#fff"/>
+          <circle cx="150" cy="170" r="6.5" fill="#26324a"/><circle cx="152.5" cy="167.5" r="2.2" fill="#fff"/>
+          <ellipse cx="104" cy="192" rx="10" ry="6" fill="#ffb3cd" opacity=".75"/>
+          <ellipse cx="130" cy="202" rx="24" ry="17" fill="#ffffff"/>
+          <ellipse cx="130" cy="195" rx="8" ry="6" fill="#26324a"/>
+          <path d="M118 210 Q130 219 142 210" fill="none" stroke="#26324a" stroke-width="3" stroke-linecap="round"/>
+        </g>
+
+        <!-- 右：粉色兔子火苗 -->
+        <g class="lean-right">
+          <ellipse cx="212" cy="66" rx="13" ry="44" fill="#f78fb3" transform="rotate(-12 212 66)"/>
+          <ellipse cx="212" cy="70" rx="6" ry="32" fill="#ffd3e2" transform="rotate(-12 212 70)"/>
+          <ellipse cx="252" cy="62" rx="13" ry="46" fill="#f78fb3" transform="rotate(10 252 62)"/>
+          <ellipse cx="252" cy="66" rx="6" ry="34" fill="#ffd3e2" transform="rotate(10 252 66)"/>
+          <path fill="url(#gradPink)" d="M230 78 C242 116 276 140 276 196 C276 240 255 268 230 268 C205 268 184 240 184 196 C184 164 200 148 206 126 C212 148 221 153 223 137 C225 115 224 98 230 78 Z"/>
+          <path d="M202 168 q7 -7 14 0" fill="none" stroke="#5b3040" stroke-width="3.5" stroke-linecap="round"/>
+          <path d="M244 168 q7 -7 14 0" fill="none" stroke="#5b3040" stroke-width="3.5" stroke-linecap="round"/>
+          <ellipse cx="200" cy="192" rx="10" ry="6" fill="#ff8fab" opacity=".8"/>
+          <ellipse cx="260" cy="192" rx="10" ry="6" fill="#ff8fab" opacity=".8"/>
+          <path fill="#e05c8a" d="M230 192 c-4 -5 -11 -1 -8 4 c2 4 8 7 8 7 c0 0 6 -3 8 -7 c3 -5 -4 -9 -8 -4 Z"/>
+          <path d="M219 209 Q230 217 241 209" fill="none" stroke="#5b3040" stroke-width="3" stroke-linecap="round"/>
+          <path d="M188 198 l-16 -3 M189 207 l-15 3 M272 198 l16 -3 M271 207 l15 3" stroke="#e8a7bd" stroke-width="2.4" stroke-linecap="round"/>
+        </g>
+
+        <!-- 牵手托爱心 -->
+        <path d="M158 232 Q180 244 202 232" fill="none" stroke="#c9a0b8" stroke-width="7" stroke-linecap="round"/>
+        <path fill="#f2668b" d="M180 238 C172 228 160 233 160 243 C160 252 171 258 180 264 C189 258 200 252 200 243 C200 233 188 228 180 238 Z"/>
+      </svg>
+    </div>
+    <div class="cities"><span class="l" id="leftCity"></span><span class="r" id="rightCity"></span></div>
+
+    <p class="days">已经连续 <strong id="dayCount">–</strong> 天</p>
+    <p class="daily" id="dailyMessage"></p>
+    <button class="renew" id="renewBtn" type="button">续上今天的火花</button>
+
+    <section id="countdownSection" aria-label="见面倒计时" hidden>
+      <div class="countdown" id="countdown"></div>
+    </section>
+
+    <section aria-labelledby="milestoneTitle">
+      <h2 id="milestoneTitle">里程碑</h2>
+      <div class="milestones" id="milestones"></div>
+      <div class="progress" role="progressbar" id="progressBar" aria-label="到下一个里程碑的进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progressFill" style="width:0%"></div></div>
+      <p class="progress-text" id="progressText"></p>
+    </section>
+
+    <section aria-labelledby="calendarTitle">
+      <h2 id="calendarTitle">火花日历</h2>
+      <div class="cal-head" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+      <div class="cal" id="calendar"></div>
+    </section>
+  </div>
+  <footer>天数按日期自动计算 · 同一天打开，看到的是同一个数字</footer>
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- 日期工具：全部用本地年月日计算，避免时区差一天 ---------- */
+  function parseLocalDate(str){
+    var p = String(str).split("-").map(Number);
+    return { y:p[0], m:p[1]-1, d:p[2] };
+  }
+  function dayOrdinal(parts){ // 把本地日期换算成连续序号（内部用 UTC 只做算术，不受时区影响）
+    return Math.round(Date.UTC(parts.y, parts.m, parts.d) / 86400000);
+  }
+  function todayParts(){
+    var n = new Date();
+    return { y:n.getFullYear(), m:n.getMonth(), d:n.getDate() };
+  }
+  function formatDate(parts){
+    return parts.y + " 年 " + (parts.m+1) + " 月 " + parts.d + " 日";
+  }
+
+  var start = parseLocalDate(CONFIG.startDate);
+  var today = todayParts();
+  var startOrd = dayOrdinal(start);
+  var todayOrd = dayOrdinal(today);
+  var dayCount = todayOrd - startOrd + 1; // 起始日算第 1 天（含首尾）
+
+  /* ---------- 基础文案 ---------- */
+  document.getElementById("subtitle").textContent =
+    "从 " + formatDate(start) + " 开始 · " + CONFIG.leftCity + " × " + CONFIG.rightCity;
+  document.getElementById("leftCity").textContent = CONFIG.leftCity;
+  document.getElementById("rightCity").textContent = CONFIG.rightCity;
+  document.getElementById("dayCount").textContent = dayCount > 0 ? dayCount : 0;
+
+  /* ---------- 每日情话：按天数确定性轮换 ---------- */
+  var msgs = CONFIG.dailyMessages;
+  if (msgs.length){
+    var idx = ((dayCount - 1) % msgs.length + msgs.length) % msgs.length;
+    document.getElementById("dailyMessage").textContent = msgs[idx];
+  }
+
+  /* ---------- 见面倒计时 ---------- */
+  if (CONFIG.meetDate){
+    var meet = parseLocalDate(CONFIG.meetDate);
+    var diff = dayOrdinal(meet) - todayOrd;
+    var box = document.getElementById("countdown");
+    if (diff > 0){
+      box.innerHTML = "距离见面还有 <strong>" + diff + "</strong> 天<br>" + formatDate(meet) + " 见";
+    } else if (diff === 0){
+      box.innerHTML = "<strong>就是今天</strong><br>见面啦，抱紧一点";
+    } else {
+      box.innerHTML = "见面日已经过去 <strong>" + (-diff) + "</strong> 天<br>期待下一次见面";
+    }
+    document.getElementById("countdownSection").hidden = false;
+  }
+
+  /* ---------- 里程碑与进度 ---------- */
+  var ms = CONFIG.milestones.slice().sort(function(a,b){ return a-b; });
+  var wrap = document.getElementById("milestones");
+  ms.forEach(function(m){
+    var el = document.createElement("div");
+    el.className = "milestone" + (dayCount >= m ? " lit" : "");
+    el.innerHTML = '<span class="num">' + m + '</span>天' + (dayCount >= m ? " ✓" : "");
+    wrap.appendChild(el);
+  });
+  var prev = 0, next = null;
+  ms.forEach(function(m){ if (dayCount >= m) prev = m; else if (next === null) next = m; });
+  var pct, text;
+  if (next === null){
+    pct = 100;
+    text = "全部里程碑都点亮啦，接下来每一天都是新纪录";
+  } else {
+    pct = Math.max(0, Math.min(100, Math.round((dayCount - prev) / (next - prev) * 100)));
+    text = "距离 " + next + " 天里程碑还差 " + (next - dayCount) + " 天";
+  }
+  document.getElementById("progressFill").style.width = pct + "%";
+  document.getElementById("progressBar").setAttribute("aria-valuenow", pct);
+  document.getElementById("progressText").textContent = text;
+
+  /* ---------- 当月火花日历 ---------- */
+  document.getElementById("calendarTitle").textContent =
+    "火花日历 · " + today.y + " 年 " + (today.m+1) + " 月";
+  var cal = document.getElementById("calendar");
+  var firstWeekday = (new Date(today.y, today.m, 1).getDay() + 6) % 7; // 周一为一周开始
+  var daysInMonth = new Date(today.y, today.m + 1, 0).getDate();
+  for (var i = 0; i < firstWeekday; i++){
+    var blank = document.createElement("div");
+    blank.className = "cell empty";
+    cal.appendChild(blank);
+  }
+  for (var d = 1; d <= daysInMonth; d++){
+    var ord = dayOrdinal({ y:today.y, m:today.m, d:d });
+    var cell = document.createElement("div");
+    cell.className = "cell";
+    if (ord >= startOrd && ord <= todayOrd) cell.classList.add("lit");
+    if (ord === todayOrd) cell.classList.add("today");
+    cell.textContent = d;
+    cell.setAttribute("aria-label",
+      today.y + "年" + (today.m+1) + "月" + d + "日" +
+      (ord === todayOrd ? "，今天" : (ord >= startOrd && ord <= todayOrd ? "，已点亮" : "")));
+    cal.appendChild(cell);
+  }
+
+  /* ---------- 点火苗蹦爱心（纯仪式感，不保存任何数据） ---------- */
+  var flameWrap = document.getElementById("flameWrap");
+  var renewBtn = document.getElementById("renewBtn");
+  function burst(){
+    for (var i = 0; i < 14; i++){
+      var h = document.createElement("span");
+      h.className = "burst-heart";
+      h.textContent = "♥";
+      var angle = Math.random() * Math.PI * 2;
+      var dist = 70 + Math.random() * 90;
+      h.style.setProperty("--dx", Math.cos(angle) * dist + "px");
+      h.style.setProperty("--dy", (Math.sin(angle) * dist - 50) + "px");
+      h.style.setProperty("--rot", (Math.random() * 70 - 35) + "deg");
+      h.style.fontSize = (14 + Math.random() * 16) + "px";
+      h.style.color = Math.random() > .5 ? "#e05c8a" : "#5b8def";
+      flameWrap.appendChild(h);
+      (function(el){ setTimeout(function(){ el.remove(); }, 1150); })(h);
+    }
+  }
+  flameWrap.addEventListener("click", burst);
+  flameWrap.addEventListener("keydown", function(e){
+    if (e.key === "Enter" || e.key === " "){ e.preventDefault(); burst(); }
+  });
+  renewBtn.addEventListener("click", function(){
+    burst();
+    renewBtn.textContent = "今天续好啦 ♥ 明天见";
+    renewBtn.disabled = true;
+  });
+})();
+</script>
+</body>
+</html>
